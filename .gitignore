@@ -1,3 +1,28 @@
-/.DS_Store
-/.venv
-/jmir-2025-1-e64348.pdf
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# HuggingFace model cache
+.cache/
+
+# Results (large files — commit figures, not raw CSVs)
+results/results.csv
+
+# Jupyter
+.ipynb_checkpoints/
+
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+
+# Secrets
+.env
+*.key
