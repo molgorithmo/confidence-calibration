@@ -26,3 +26,9 @@ results/results.csv
 # Secrets
 .env
 *.key
+
+# Papers / large binaries
+*.pdf
+
+
+*.md
