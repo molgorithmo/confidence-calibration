@@ -74,10 +74,8 @@ def evaluate_all(df):
 
     return [
         evaluate(y_true, df["token_probability"].values, "Token Probability"),
-        evaluate(
-            y_true,
-            df["verbalized_confidence"].values,
-            "Verbalized Confidence",
-        ),
+        evaluate(y_true, df["verbalized_confidence"].values, "Verbalized Confidence"),
         evaluate(y_true, df["lnll"].values, "Length-Norm Log-Likelihood"),
+        evaluate(y_true, df["lnll_trimmed"].values, "LNLL Trimmed (answer-onward)"),
+        evaluate(y_true, df["answer_token_logprob"].values, "Answer Token Log-Prob (paper method, verbalized context)"),
     ]

@@ -94,6 +94,8 @@ def main():
                 "token_probability": signals["token_probability"],
                 "verbalized_confidence": signals["verbalized_confidence"],
                 "lnll": signals["lnll"],
+                "lnll_trimmed": signals["lnll_trimmed"],
+                "answer_token_logprob": signals["answer_token_logprob"],
             }
         )
 

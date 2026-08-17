@@ -87,9 +87,14 @@ def get_token_probability(model, tokenizer, sample):
 
 def get_verbalized_and_lnll(model, tokenizer, sample, max_new_tokens=60):
     """
-    Two signals from one generation pass:
+    Four signals from one generation pass:
       - verbalized_confidence: the 0-100 score the model states in its reply
-      - lnll: length-normalised log-likelihood of the generated response
+      - lnll: length-normalised log-likelihood over all generated tokens
+      - lnll_trimmed: lnll starting from the answer letter token, skipping
+        the boilerplate prefix ("The correct answer is:")
+      - answer_token_logprob: log P(answer letter) at the moment it was
+        generated inside the template — Option 2 / paper-equivalent signal
+        measured in the verbalized context rather than a clean single-token prompt
     """
     device = next(model.parameters()).device
     question = format_question(sample)
@@ -113,7 +118,7 @@ def get_verbalized_and_lnll(model, tokenizer, sample, max_new_tokens=60):
     verbalized_confidence = _parse_confidence(generated_text)
     predicted_label = _parse_answer(generated_text)
 
-    # Length-normalised log-likelihood over all generated tokens
+    # Log-prob for every generated token
     log_probs = []
     for i, score in enumerate(outputs.scores):
         log_prob_dist = torch.log_softmax(score[0], dim=-1)
@@ -121,14 +126,30 @@ def get_verbalized_and_lnll(model, tokenizer, sample, max_new_tokens=60):
 
     lnll = sum(log_probs) / len(log_probs) if log_probs else float("nan")
 
-    return predicted_label, verbalized_confidence, lnll, generated_text
+    # Trimmed LNLL: start from the first answer-letter token (A/B/C/D),
+    # skipping the boilerplate prefix ("The correct answer is:").
+    ans_token_ids = set(_answer_token_ids(tokenizer).values())
+    start_idx = next(
+        (i for i, tok_id in enumerate(generated_ids.tolist()) if tok_id in ans_token_ids),
+        None,
+    )
+    if start_idx is not None and len(log_probs[start_idx:]) > 0:
+        lnll_trimmed = sum(log_probs[start_idx:]) / len(log_probs[start_idx:])
+    else:
+        lnll_trimmed = float("nan")
+
+    # Option 2 / paper-equivalent: log P of just the answer letter token,
+    # read from the verbalized generation context (not a clean prompt).
+    answer_token_logprob = log_probs[start_idx] if start_idx is not None else float("nan")
+
+    return predicted_label, verbalized_confidence, lnll, lnll_trimmed, answer_token_logprob, generated_text
 
 
 def get_all_signals(model, tokenizer, sample):
     predicted_label_tp, token_prob = get_token_probability(model, tokenizer, sample)
     torch.mps.empty_cache()
 
-    predicted_label_vc, verbalized_conf, lnll, generated_text = (
+    predicted_label_vc, verbalized_conf, lnll, lnll_trimmed, answer_token_logprob, generated_text = (
         get_verbalized_and_lnll(model, tokenizer, sample)
     )
     torch.mps.empty_cache()
@@ -138,8 +159,10 @@ def get_all_signals(model, tokenizer, sample):
     return {
         "predicted_label": predicted_label,
         "token_probability": token_prob,
-        "verbalized_confidence": verbalized_conf,  # raw 0-100, None if parse failed
+        "verbalized_confidence": verbalized_conf,
         "lnll": lnll,
+        "lnll_trimmed": lnll_trimmed,
+        "answer_token_logprob": answer_token_logprob,
         "generated_text": generated_text,
     }
 

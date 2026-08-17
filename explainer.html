@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Confidence Calibration — Project Explainer</title>
+  <style>
+    /* ── Tokens ──────────────────────────────────────────────── */
+    :root {
+      --bg:             #F0F4F8;
+      --surface:        #FFFFFF;
+      --text:           #1C2B45;
+      --text-muted:     #5B7A9A;
+      --accent:         #C44E20;
+      --accent-subtle:  rgba(196, 78, 32, 0.07);
+      --accent-mid:     rgba(196, 78, 32, 0.18);
+      --border:         rgba(28, 43, 69, 0.12);
+      --rule:           rgba(28, 43, 69, 0.08);
+      --surface-raised: #EDF1F7;
+      --mono-bg:        #E4EAF2;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg:             #0E1826;
+        --surface:        #182235;
+        --text:           #DDE6F0;
+        --text-muted:     #7A9BBF;
+        --accent:         #E05C2A;
+        --accent-subtle:  rgba(224, 92, 42, 0.10);
+        --accent-mid:     rgba(224, 92, 42, 0.22);
+        --border:         rgba(255, 255, 255, 0.09);
+        --rule:           rgba(255, 255, 255, 0.06);
+        --surface-raised: #1C2B45;
+        --mono-bg:        #152030;
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg:             #0E1826;
+      --surface:        #182235;
+      --text:           #DDE6F0;
+      --text-muted:     #7A9BBF;
+      --accent:         #E05C2A;
+      --accent-subtle:  rgba(224, 92, 42, 0.10);
+      --accent-mid:     rgba(224, 92, 42, 0.22);
+      --border:         rgba(255, 255, 255, 0.09);
+      --rule:           rgba(255, 255, 255, 0.06);
+      --surface-raised: #1C2B45;
+      --mono-bg:        #152030;
+    }
+
+    /* ── Reset & Base ───────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      font-size: 1rem;
+      line-height: 1.72;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── Layout ─────────────────────────────────────────────── */
+    .page {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 4rem 2rem 6rem;
+    }
+
+    /* ── Header ─────────────────────────────────────────────── */
+    .header {
+      margin-bottom: 3.5rem;
+      padding-bottom: 2rem;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .header-kicker {
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 0.75rem;
+    }
+
+    .header h1 {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: clamp(1.75rem, 4vw, 2.5rem);
+      font-weight: 400;
+      line-height: 1.2;
+      text-wrap: balance;
+      color: var(--text);
+      margin-bottom: 1rem;
+    }
+
+    .header-sub {
+      font-size: 1.0625rem;
+      color: var(--text-muted);
+      max-width: 58ch;
+      line-height: 1.6;
+    }
+
+    /* ── Intro ──────────────────────────────────────────────── */
+    .intro {
+      margin-bottom: 3rem;
+    }
+
+    .intro p {
+      font-size: 1.0625rem;
+      max-width: 66ch;
+      color: var(--text);
+    }
+
+    /* ── Section ────────────────────────────────────────────── */
+    .section {
+      margin-bottom: 3.25rem;
+      padding-bottom: 3.25rem;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .section:last-of-type {
+      border-bottom: none;
+    }
+
+    .eyebrow {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    .section h2 {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: 1.5rem;
+      font-weight: 400;
+      line-height: 1.3;
+      text-wrap: balance;
+      color: var(--text);
+      margin-bottom: 1rem;
+    }
+
+    .section p {
+      max-width: 66ch;
+      color: var(--text);
+      margin-bottom: 1rem;
+    }
+
+    .section p:last-child {
+      margin-bottom: 0;
+    }
+
+    /* ── Plain-English callout ──────────────────────────────── */
+    .plain {
+      border-left: 3px solid var(--accent);
+      background: var(--accent-subtle);
+      padding: 1rem 1.25rem;
+      margin: 1.5rem 0;
+      max-width: 62ch;
+    }
+
+    .plain-label {
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 0.35rem;
+    }
+
+    .plain p {
+      margin: 0;
+      font-size: 0.9375rem;
+      color: var(--text);
+      max-width: none;
+    }
+
+    /* ── Score badge ─────────────────────────────────────────── */
+    .score-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-top: 1.25rem;
+      flex-wrap: wrap;
+    }
+
+    .score-badge {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 0.3rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 0.35rem 0.75rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .score-badge .label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .score-badge .value {
+      font-family: Georgia, serif;
+      font-size: 1.125rem;
+      color: var(--text);
+    }
+
+    .score-badge .value.good { color: var(--accent); }
+
+    .score-interp {
+      font-size: 0.875rem;
+      color: var(--text-muted);
+    }
+
+    /* ── Math inline ─────────────────────────────────────────── */
+    .formula {
+      display: block;
+      background: var(--mono-bg);
+      font-family: 'SF Mono', 'Fira Mono', 'Courier New', monospace;
+      font-size: 0.875rem;
+      padding: 0.75rem 1rem;
+      margin: 1rem 0;
+      color: var(--text);
+      overflow-x: auto;
+      max-width: 52ch;
+    }
+
+    /* ── ROC Chart ───────────────────────────────────────────── */
+    .roc-wrap {
+      margin: 1.75rem 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 1.5rem 1.5rem 1rem;
+      display: inline-block;
+      max-width: 100%;
+    }
+
+    .roc-chart {
+      display: block;
+      width: 100%;
+      max-width: 360px;
+    }
+
+    .roc-chart .ax       { stroke: var(--border); stroke-width: 1.5; fill: none; }
+    .roc-chart .diag     { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 5 4; fill: none; opacity: 0.6; }
+    .roc-chart .area-g   { fill: var(--accent); opacity: 0.09; }
+    .roc-chart .curve-g  { stroke: var(--accent); stroke-width: 2.5; fill: none; }
+    .roc-chart .curve-b  { stroke: var(--text-muted); stroke-width: 1.5; fill: none; opacity: 0.7; }
+    .roc-chart .ax-label { fill: var(--text-muted); font-size: 10px; font-family: system-ui, sans-serif; }
+    .roc-chart .auc-g    { fill: var(--accent); font-size: 10.5px; font-family: system-ui, sans-serif; font-weight: 600; }
+    .roc-chart .auc-b    { fill: var(--text-muted); font-size: 10px; font-family: system-ui, sans-serif; }
+    .roc-chart .diag-lbl { fill: var(--text-muted); font-size: 9.5px; font-family: system-ui, sans-serif; }
+    .roc-chart .tick     { stroke: var(--border); stroke-width: 1; }
+    .roc-chart .tick-lbl { fill: var(--text-muted); font-size: 9px; font-family: system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+
+    /* ── Results table ───────────────────────────────────────── */
+    .results-wrap {
+      overflow-x: auto;
+      margin-top: 1.5rem;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    thead th {
+      text-align: left;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      padding: 0.5rem 1rem 0.5rem 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    tbody td {
+      padding: 0.6rem 1rem 0.6rem 0;
+      border-bottom: 1px solid var(--rule);
+      color: var(--text);
+      vertical-align: middle;
+    }
+
+    tbody tr:last-child td { border-bottom: none; }
+
+    .sig-name { font-weight: 500; }
+
+    .sig-name .tag {
+      display: inline-block;
+      font-size: 0.68rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 0.1rem 0.4rem;
+      margin-left: 0.4rem;
+      background: var(--accent-mid);
+      color: var(--accent);
+    }
+
+    .auroc-val { font-family: Georgia, serif; font-size: 1rem; }
+    .auroc-val.best { color: var(--accent); }
+
+    .ci-range {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    /* ── Paper ref ───────────────────────────────────────────── */
+    .paper-ref {
+      background: var(--surface-raised);
+      border: 1px solid var(--border);
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 3rem;
+    }
+
+    .paper-ref .ref-label {
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    .paper-ref p {
+      font-size: 0.9rem;
+      color: var(--text);
+      max-width: 60ch;
+    }
+
+    .paper-ref strong { color: var(--text); }
+
+    /* ── Misc ────────────────────────────────────────────────── */
+    strong { font-weight: 600; }
+
+    @media (max-width: 540px) {
+      .page { padding: 2.5rem 1.25rem 4rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <header class="header">
+    <p class="header-kicker">Confidence Calibration — Project Explainer</p>
+    <h1>Do LLMs Know When They're Wrong?</h1>
+    <p class="header-sub">A plain-English guide to the key ideas behind comparing how language models express confidence versus what their internal numbers actually reveal.</p>
+  </header>
+
+  <div class="paper-ref">
+    <div class="ref-label">Based on</div>
+    <p><strong>Bentegeac et al. (JMIR, 2025)</strong> — "Token Probabilities to Mitigate Large Language Model Overconfidence in Answering Medical Questions." Nine LLMs, 2,500+ USMLE medical questions, one finding: models consistently claim high confidence even when wrong, but their internal token probabilities tell a different story.</p>
+  </div>
+
+  <div class="intro">
+    <p>Large language models generate text one token at a time, and at each step they produce a probability distribution over every word they could say next. This project asks a simple question: <strong>is the model more honest in what it says, or in what its numbers show?</strong></p>
+  </div>
+
+  <section class="section">
+    <p class="eyebrow">Concept 01</p>
+    <h2>Token Probability</h2>
+    <p>Every time a language model generates a word (technically a <em>token</em>), it computes a probability for every possible next word. For a multiple-choice question with answers A, B, C, and D, you can ask the model: before it writes anything, how probable is each answer letter?</p>
+    <p>That probability is a direct window into the model's internal belief. It hasn't been filtered through language or social cues — it's the raw statistical distribution the model uses to make its choice.</p>
+
+    <div class="plain">
+      <div class="plain-label">In plain English</div>
+      <p>Imagine the model is a student filling in a multiple-choice bubble sheet. Token probability is the percentage chance they would mark each bubble, <em>before</em> they pick up the pencil. A student who is 90% sure fills in A quickly. One who is 26% sure on each answer is essentially guessing.</p>
+    </div>
+
+    <p>In this project, we look at the probability assigned to the letter the model actually chose. If the model picks A and P(A) = 0.82, it was internally confident. If P(A) = 0.27, it barely edged out the other options.</p>
+
+    <div class="score-row">
+      <div class="score-badge">
+        <span class="label">Our AUROC</span>
+        <span class="value good">0.754</span>
+      </div>
+      <span class="score-interp">Best performing signal in our experiment</span>
+    </div>
+  </section>
+
+  <section class="section">
+    <p class="eyebrow">Concept 02</p>
+    <h2>Length-Normalized Log-Likelihood (LNLL)</h2>
+    <p>Token probability measures confidence at a single moment — the answer letter. But the model also generates an entire response: "The correct answer is: A. My confidence level is: 85." Each word in that response also has a probability.</p>
+    <p>Log-likelihood is the sum of the log-probabilities of every token in the response. Because longer responses naturally accumulate more log-probability, we divide by the number of tokens to get a fair per-token average — hence <em>length-normalized</em>.</p>
+
+    <code class="formula">LNLL = ( log P(t₁) + log P(t₂) + … + log P(tₙ) ) / n</code>
+
+    <div class="plain">
+      <div class="plain-label">In plain English</div>
+      <p>Think of it as asking: on average, how surprised was the model by its own words? A high LNLL (less negative) means the model wrote every word confidently, like someone who rehearsed the answer. A low LNLL means the model was hedging at each step, choosing from many plausible alternatives.</p>
+    </div>
+
+    <p>Unlike token probability, LNLL captures the model's confidence across the whole response — including the explanation and the stated confidence number. The signal is real but noisier, because it mixes in formatting tokens ("The correct answer is:") that aren't informationally meaningful.</p>
+
+    <div class="score-row">
+      <div class="score-badge">
+        <span class="label">Our AUROC</span>
+        <span class="value">0.573</span>
+      </div>
+      <span class="score-interp">Better than chance, weaker than token probability</span>
+    </div>
+  </section>
+
+  <section class="section">
+    <p class="eyebrow">Concept 03</p>
+    <h2>Verbalized Confidence</h2>
+    <p>The most intuitive approach: just ask. The model is prompted to end every answer with a self-assessment: <em>"My confidence level is: [0–100]."</em> Whatever number it writes is its verbalized confidence score.</p>
+    <p>This is what most people imagine when they think about AI systems expressing uncertainty. It seems reliable — the model knows what it knows, right?</p>
+
+    <div class="plain">
+      <div class="plain-label">In plain English</div>
+      <p>It's like asking a student, "How sure are you?" after each answer. The problem is that students (and models) are not always well-calibrated self-assessors. They may say "90%" on every answer regardless of whether they actually knew it — because they were trained on text where confident language is rewarded.</p>
+    </div>
+
+    <p>In the original paper, every model tested expressed confidence above 80 on almost every question — including the ones it got wrong. In our experiment, the Qwen2.5-1.5B model correctly followed the template (100% parse rate), but the number it produced carried almost no signal about correctness.</p>
+
+    <div class="score-row">
+      <div class="score-badge">
+        <span class="label">Our AUROC</span>
+        <span class="value">0.522</span>
+      </div>
+      <span class="score-interp">Near-random — barely better than flipping a coin</span>
+    </div>
+  </section>
+
+  <section class="section">
+    <p class="eyebrow">Concept 04</p>
+    <h2>AUROC — Area Under the ROC Curve</h2>
+    <p>AUROC is the standard way to measure how well a signal predicts a binary outcome — in this case, whether the model got an answer correct or not. It answers: <em>if I pick one question the model got right and one it got wrong, what's the probability that the confidence signal ranks the correct one higher?</em></p>
+
+    <p>The ROC curve plots two rates as you sweep a threshold:</p>
+    <p><strong>True Positive Rate (y-axis):</strong> What fraction of correct answers did you catch?<br>
+    <strong>False Positive Rate (x-axis):</strong> What fraction of wrong answers did you incorrectly flag as confident?</p>
+
+    <div class="roc-wrap">
+      <svg class="roc-chart" viewBox="0 0 320 260" role="img" aria-label="ROC curve diagram comparing token probability and verbalized confidence">
+        <line class="ax" x1="48" y1="20" x2="48" y2="218"/>
+        <line class="ax" x1="48" y1="218" x2="295" y2="218"/>
+        <line class="tick" x1="48" y1="218" x2="44" y2="218"/>
+        <text class="tick-lbl" x="40" y="221" text-anchor="end">0</text>
+        <line class="tick" x1="48" y1="119" x2="44" y2="119"/>
+        <text class="tick-lbl" x="40" y="122" text-anchor="end">0.5</text>
+        <line class="tick" x1="48" y1="20" x2="44" y2="20"/>
+        <text class="tick-lbl" x="40" y="23" text-anchor="end">1.0</text>
+        <line class="tick" x1="171" y1="218" x2="171" y2="222"/>
+        <text class="tick-lbl" x="171" y="232" text-anchor="middle">0.5</text>
+        <line class="tick" x1="295" y1="218" x2="295" y2="222"/>
+        <text class="tick-lbl" x="295" y="232" text-anchor="middle">1.0</text>
+        <line class="tick" x1="48" y1="218" x2="48" y2="222"/>
+        <text class="tick-lbl" x="48" y="232" text-anchor="middle">0</text>
+        <line class="diag" x1="48" y1="218" x2="295" y2="20"/>
+        <text class="diag-lbl" x="230" y="148" transform="rotate(-39, 230, 148)">Random (0.50)</text>
+        <path class="area-g" d="M48,218 C48,90 140,20 295,20 L295,218 Z"/>
+        <path class="curve-g" d="M48,218 C48,90 140,20 295,20"/>
+        <path class="curve-b" d="M48,218 C80,195 210,70 295,20"/>
+        <text class="auc-g" x="82" y="108">Token Prob.  AUC = 0.75</text>
+        <text class="auc-b" x="130" y="162">Verbalized Conf.  AUC = 0.52</text>
+        <text class="ax-label" x="171" y="250" text-anchor="middle">False Positive Rate →</text>
+        <text class="ax-label" text-anchor="middle" transform="translate(14, 119) rotate(-90)">True Positive Rate →</text>
+      </svg>
+    </div>
+
+    <p>The area under that curve is the AUROC score:</p>
+    <p><strong>0.50</strong> — the signal is useless (random chance)<br>
+    <strong>0.70–0.80</strong> — good discriminator<br>
+    <strong>0.90+</strong> — excellent<br>
+    <strong>1.00</strong> — perfect</p>
+
+    <div class="plain">
+      <div class="plain-label">In plain English</div>
+      <p>Pick any question the model got right, and any question it got wrong. AUROC is the probability that the confidence signal gave a higher score to the correct one. An AUROC of 0.75 means that happens 75% of the time — a meaningful edge. An AUROC of 0.52 means it barely matters which you pick.</p>
+    </div>
+  </section>
+
+  <section class="section">
+    <p class="eyebrow">Our Results</p>
+    <h2>What We Found</h2>
+    <p>200 medical questions from the MMLU benchmark, evaluated using <strong>Qwen2.5-1.5B-Instruct</strong> running locally on Apple Silicon. Overall model accuracy: 67.5%.</p>
+
+    <div class="results-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Signal</th>
+            <th>AUROC</th>
+            <th>95% CI</th>
+            <th>Brier Score</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="sig-name">Token Probability <span class="tag">Best</span></td>
+            <td><span class="auroc-val best">0.754</span></td>
+            <td class="ci-range">[0.682 – 0.820]</td>
+            <td>0.236</td>
+          </tr>
+          <tr>
+            <td class="sig-name">LNLL Trimmed (answer-onward)</td>
+            <td><span class="auroc-val">0.567</span></td>
+            <td class="ci-range">[0.487 – 0.644]</td>
+            <td>0.252</td>
+          </tr>
+          <tr>
+            <td class="sig-name">Length-Norm Log-Likelihood</td>
+            <td><span class="auroc-val">0.573</span></td>
+            <td class="ci-range">[0.494 – 0.650]</td>
+            <td>0.258</td>
+          </tr>
+          <tr>
+            <td class="sig-name">Verbalized Confidence</td>
+            <td><span class="auroc-val">0.522</span></td>
+            <td class="ci-range">[0.483 – 0.558]</td>
+            <td>0.230</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p style="margin-top:1.25rem;">The gap between token probability (0.75) and verbalized confidence (0.52) replicates the core finding of Bentegeac et al. across a different model family and benchmark. What the model <em>says</em> about its confidence carries almost no predictive value. What its probability distribution <em>shows</em> is substantially more informative — even in a 1.5B parameter model running entirely offline.</p>
+    <p>Notably, trimming the LNLL to start from the answer letter (skipping the "The correct answer is:" prefix) did not improve the signal — LNLL Trimmed (0.567) matched full LNLL (0.573) within noise. The boilerplate prefix was not the source of noise. The model writes its stated confidence number ("My confidence level is: 90") with equal fluency whether it is right or wrong — that suffix is the real dilutant.</p>
+  </section>
+
+</div>
+</body>
+</html>
