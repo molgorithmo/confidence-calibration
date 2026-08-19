@@ -30,5 +30,6 @@ results/results.csv
 # Papers / large binaries
 *.pdf
 
-
-*.md
+TODO.md
+SESSION_SUMMARY.md
+posts.md
