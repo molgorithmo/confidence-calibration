@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 import pandas as pd
+import torch
 from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -43,15 +44,28 @@ def parse_args():
         action="store_true",
         help="Resume from existing results.csv if present",
     )
+    p.add_argument(
+        "--dtype",
+        default="float32",
+        choices=["float32", "bfloat16", "float16"],
+        help="Model weight dtype (use bfloat16/float16 for larger models to fit memory)",
+    )
+    p.add_argument(
+        "--tag",
+        default=None,
+        help="Suffix for output files (results_<tag>.csv) to avoid overwriting other runs",
+    )
     return p.parse_args()
 
 
 def main():
     args = parse_args()
     RESULTS_DIR.mkdir(exist_ok=True)
-    FIGURES_DIR.mkdir(exist_ok=True)
+    figures_dir = FIGURES_DIR / args.tag if args.tag else FIGURES_DIR
+    figures_dir.mkdir(exist_ok=True, parents=True)
 
-    results_path = RESULTS_DIR / "results.csv"
+    suffix = f"_{args.tag}" if args.tag else ""
+    results_path = RESULTS_DIR / f"results{suffix}.csv"
 
     # Resume from checkpoint if requested
     done_indices = set()
@@ -67,8 +81,9 @@ def main():
     if args.n_samples:
         dataset = dataset.select(range(min(args.n_samples, len(dataset))))
 
-    print(f"Loading model: {args.model}")
-    model, tokenizer = load_model(args.model)
+    dtype = getattr(torch, args.dtype)
+    print(f"Loading model: {args.model} (dtype={args.dtype})")
+    model, tokenizer = load_model(args.model, dtype=dtype)
 
     for i, sample in enumerate(tqdm(dataset, desc="Evaluating")):
         if i in done_indices:
@@ -125,7 +140,7 @@ def main():
         )
 
     print("\nGenerating figures...")
-    plot_all(df, FIGURES_DIR)
+    plot_all(df, figures_dir)
     print("Done.")
 
 

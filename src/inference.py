@@ -24,11 +24,11 @@ TOKEN_PROB_PROMPT = (
 )
 
 
-def load_model(model_name="Qwen/Qwen2.5-1.5B-Instruct"):
+def load_model(model_name="Qwen/Qwen2.5-1.5B-Instruct", dtype=torch.float32):
     tokenizer = AutoTokenizer.from_pretrained(model_name)
     model = AutoModelForCausalLM.from_pretrained(
         model_name,
-        torch_dtype=torch.float32,
+        torch_dtype=dtype,
         attn_implementation="eager",
     )
     model = model.to(torch.device("mps"))
